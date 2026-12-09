@@ -1055,6 +1055,12 @@ type HomepageData = Pick<PageData, 'page' | 'pageLayers' | 'components' | 'local
 const NO_ROWS_ERROR_CODE = 'PGRST116';
 
 /**
+ * PostgREST (PGRST205) / Postgres (42P01) codes for a table that does not
+ * exist yet: a freshly created database before the setup migrations have run.
+ */
+const MISSING_TABLE_ERROR_CODES = ['PGRST205', '42P01'];
+
+/**
  * Fetch homepage (index page at root level)
  * Works for both draft and published pages. Returns null both when there is no
  * homepage and when the lookup fails; use `fetchHomepageOrThrow` to tell them apart.
@@ -1102,6 +1108,15 @@ export const fetchHomepageOrThrow = cache(async function fetchHomepageOrThrow(
     supabase.from('locales').select('*').eq('is_published', isPublished).is('deleted_at', null),
     supabase.from('pages').select('*').eq('is_index', true).is('page_folder_id', null).eq('is_published', isPublished).is('deleted_at', null).limit(1).single(),
   ]);
+
+  // Credentials are set but migrations have not run yet (first deploy):
+  // there is no homepage, so show the welcome screen instead of failing the build.
+  if (
+    (homepageError && MISSING_TABLE_ERROR_CODES.includes(homepageError.code)) ||
+    (localesError && MISSING_TABLE_ERROR_CODES.includes(localesError.code))
+  ) {
+    return null;
+  }
 
   if (homepageError && homepageError.code !== NO_ROWS_ERROR_CODE) {
     throw new Error(`Failed to fetch homepage: ${homepageError.message}`);
